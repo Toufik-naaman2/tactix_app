@@ -13,7 +13,7 @@ class TrainingService {
   }
 
   Future<TrainingSessionModel> getTrainingSession(int teamId, int sessionId) async {
-    final response = await _dio.get('/teams/$teamId/training/$sessionId');
+    final response = await _dio.get('/training/$sessionId');
     return TrainingSessionModel.fromJson(response.data['data']);
   }
 
@@ -23,10 +23,10 @@ class TrainingService {
   }
 
   Future<void> saveTacticalData(int teamId, int sessionId, Map<String, dynamic> data) async {
-    await _dio.put('/teams/$teamId/training/$sessionId', data: data);
+    await _dio.put('/training/$sessionId', data: data);
   }
 
   Future<void> deleteSession(int teamId, int sessionId) async {
-    await _dio.delete('/teams/$teamId/training/$sessionId');
+    await _dio.delete('/training/$sessionId');
   }
 }

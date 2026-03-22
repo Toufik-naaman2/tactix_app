@@ -16,13 +16,30 @@ final dioProvider = Provider<Dio>((ref) {
   ));
 
   dio.interceptors.add(InterceptorsWrapper(
-    onRequest: (options, handler) {
-      final authState = ref.read(authProvider);
-      final token = authState.value?.token;
-      if (token != null) {
+    onRequest: (options, handler) async {
+      final secureStorage = ref.read(secureStorageProvider);
+      final token = await secureStorage.readToken();
+      if (token != null && token.isNotEmpty) {
         options.headers['Authorization'] = 'Bearer $token';
       }
       return handler.next(options);
+    },
+    onError: (e, handler) async {
+      if (e.response?.statusCode == 401 && e.requestOptions.extra['retried'] != true) {
+        e.requestOptions.extra['retried'] = true;
+        final secureStorage = ref.read(secureStorageProvider);
+        final token = await secureStorage.readToken();
+        if (token != null && token.isNotEmpty) {
+          e.requestOptions.headers['Authorization'] = 'Bearer $token';
+          try {
+            final response = await dio.fetch(e.requestOptions);
+            return handler.resolve(response);
+          } catch (_) {
+            return handler.next(e);
+          }
+        }
+      }
+      return handler.next(e);
     },
   ));
   return dio;
@@ -33,7 +50,7 @@ final trainingRepositoryProvider = Provider<TrainingRepository>((ref) => Trainin
 
 final trainingListProvider = StateNotifierProvider<TrainingListNotifier, AsyncValue<List<TrainingSessionModel>>>((ref) {
   final teamId = ref.watch(authProvider).value?.teamId;
-  return TrainingListNotifier(ref.watch(trainingRepositoryProvider), teamId: teamId);
+  return TrainingListNotifier(ref.watch(trainingRepositoryProvider), teamId: teamId, ref: ref);
 });
 
 final trainingSessionProvider = StateNotifierProvider.family<TrainingSessionNotifier, AsyncValue<TrainingSessionModel?>, int>((ref, sessionId) {
@@ -42,11 +59,12 @@ final trainingSessionProvider = StateNotifierProvider.family<TrainingSessionNoti
 });
 
 class TrainingListNotifier extends StateNotifier<AsyncValue<List<TrainingSessionModel>>> {
-  TrainingListNotifier(this._repository, {required this.teamId}) : super(const AsyncValue.loading()) {
+  TrainingListNotifier(this._repository, {required this.teamId, required this.ref}) : super(const AsyncValue.loading()) {
     loadSessions();
   }
   final TrainingRepository _repository;
   final int? teamId;
+  final Ref ref;
 
   Future<void> loadSessions() async {
     if (teamId == null) return;
@@ -60,13 +78,13 @@ class TrainingListNotifier extends StateNotifier<AsyncValue<List<TrainingSession
   Future<void> createSession({required String title, required String description, required DateTime date}) async {
     if (teamId == null) return;
     try {
-      final created = await _repository.createSession(
+      await _repository.createSession(
         teamId: teamId!, 
         title: title, 
         description: description, 
         sessionDate: date
       );
-      state.whenData((list) => state = AsyncValue.data([created, ...list]));
+      ref.invalidateSelf();
     } catch (e, st) { 
       print("Create Session Error: $e");
       rethrow; 
@@ -95,6 +113,20 @@ class TrainingSessionNotifier extends StateNotifier<AsyncValue<TrainingSessionMo
     if (teamId == null) return;
     try {
       final data = {'attendance': attendanceList.map((a) => a.toJson()).toList()};
+      await _repository.saveTacticalData(sessionId: sessionId, teamId: teamId!, data: data);
+      await loadSession();
+    } catch (e, st) { state = AsyncValue.error(e, st); }
+  }
+
+  Future<void> saveTacticalData(List<Map<String, dynamic>> players, List<List<dynamic>> lines) async {
+    if (teamId == null) return;
+    try {
+      final data = {
+        'tactical_data': {
+          'players': players,
+          'lines': lines,
+        }
+      };
       await _repository.saveTacticalData(sessionId: sessionId, teamId: teamId!, data: data);
       await loadSession();
     } catch (e, st) { state = AsyncValue.error(e, st); }
