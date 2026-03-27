@@ -82,7 +82,6 @@ php artisan key:generate
 php artisan migrate
 php artisan serve</code></pre>
     </div>
-    
     <div style="flex: 1; min-width: 250px;">
       <h3 style="color: #334155; font-size: 1rem; margin-bottom: 12px;">2. Mobile Client (Flutter)</h3>
       <pre style="background: #1e293b; color: #e2e8f0; padding: 16px; border-radius: 6px; overflow-x: auto; font-size: 0.9rem; line-height: 1.5;"><code>cd front-end
